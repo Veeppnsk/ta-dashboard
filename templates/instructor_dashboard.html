@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Instructor Dashboard - TA Analytics</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <style>
+    :root {
+      --bg: #f5f2ea;
+      --card: #fffdf8;
+      --ink: #232019;
+      --muted: #6b6356;
+      --accent: #1f6f78;
+      --accent-2: #d96f32;
+      --line: #e4dbc9;
+      --success: #4ca77d;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+
+    .wrap {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 32px;
+    }
+
+    .header h1 {
+      margin: 0;
+      font-size: 32px;
+      letter-spacing: 0.4px;
+    }
+
+    .header-right {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .user-info {
+      text-align: right;
+      font-size: 14px;
+    }
+
+    .user-name {
+      font-weight: 600;
+    }
+
+    .user-role {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    button {
+      padding: 10px 20px;
+      background: var(--accent-2);
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+
+    button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(217, 111, 50, 0.3);
+    }
+
+    .assignment-selector {
+      margin-bottom: 32px;
+    }
+
+    .assignment-selector label {
+      font-weight: 600;
+      margin-right: 12px;
+    }
+
+    select {
+      padding: 10px 16px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      font-size: 14px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 24px;
+      margin-bottom: 32px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+
+    .card h3 {
+      margin: 0 0 16px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .stat-value {
+      font-size: 36px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+
+    .stat-label {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .chart-container {
+      position: relative;
+      height: 300px;
+      margin-bottom: 32px;
+    }
+
+    .chart-card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+
+    .chart-card h3 {
+      margin: 0 0 20px;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    .actions button {
+      flex: 1;
+      padding: 12px;
+      background: var(--accent);
+      font-size: 14px;
+    }
+
+    .actions button.secondary {
+      background: var(--line);
+      color: var(--ink);
+    }
+
+    .table-container {
+      overflow-x: auto;
+      background: var(--card);
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    th {
+      background: #f9f7f3;
+      padding: 16px;
+      text-align: left;
+      font-weight: 600;
+      border-bottom: 1px solid var(--line);
+    }
+
+    td {
+      padding: 16px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    tr:hover {
+      background: #fdfbf7;
+    }
+
+    .score-high {
+      color: var(--success);
+      font-weight: 600;
+    }
+
+    .score-low {
+      color: #d96f32;
+      font-weight: 600;
+    }
+
+    .loading {
+      text-align: center;
+      color: var(--muted);
+      padding: 40px;
+    }
+
+    .spinner {
+      border: 3px solid var(--line);
+      border-top: 3px solid var(--accent);
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 16px;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .error {
+      background: #fde8e8;
+      border: 1px solid #c94040;
+      color: #c94040;
+      padding: 16px;
+      border-radius: 6px;
+      margin-bottom: 20px;
+    }
+
+    .success {
+      background: #e8f5f0;
+      border: 1px solid var(--success);
+      color: var(--success);
+      padding: 16px;
+      border-radius: 6px;
+      margin-bottom: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <h1>Instructor Dashboard</h1>
+      <div class="header-right">
+        <div class="user-info">
+          <div class="user-name" id="userName">User</div>
+          <div class="user-role">Instructor</div>
+        </div>
+        <button onclick="logout()">Logout</button>
+      </div>
+    </div>
+
+    <div id="errorMessage" class="error" style="display: none;"></div>
+    <div id="successMessage" class="success" style="display: none;"></div>
+
+    <div class="assignment-selector">
+      <label for="assignmentSelect">Select Assignment:</label>
+      <select id="assignmentSelect" onchange="loadAssignmentData()">
+        <option value="">-- Choose an assignment --</option>
+      </select>
+    </div>
+
+    <div id="loading" class="loading">
+      <div class="spinner"></div>
+      <p>Loading data...</p>
+    </div>
+
+    <div id="content" style="display: none;">
+      <!-- Stats Row -->
+      <div class="grid">
+        <div class="card">
+          <h3>Class Average</h3>
+          <div class="stat-value" id="avgScore">--</div>
+          <div class="stat-label">Overall Performance</div>
+        </div>
+        <div class="card">
+          <h3>Highest Score</h3>
+          <div class="stat-value" id="maxScore">--</div>
+          <div class="stat-label">Best Performance</div>
+        </div>
+        <div class="card">
+          <h3>Lowest Score</h3>
+          <div class="stat-value" id="minScore">--</div>
+          <div class="stat-label">Lowest Performance</div>
+        </div>
+        <div class="card">
+          <h3>Submissions</h3>
+          <div class="stat-value" id="submissionCount">--</div>
+          <div class="stat-label">Total Submissions</div>
+        </div>
+      </div>
+
+      <!-- Charts -->
+      <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));">
+        <div class="chart-card">
+          <h3>Score Distribution</h3>
+          <div class="chart-container">
+            <canvas id="scoreDistributionChart"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <h3>Pass/Fail Overview</h3>
+          <div class="chart-container">
+            <canvas id="passfailChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Student Scores Table -->
+      <div class="chart-card">
+        <h3>Student Scores</h3>
+        <div class="table-container">
+          <table id="scoresTable">
+            <thead>
+              <tr>
+                <th>Student Name</th>
+                <th>Email</th>
+                <th>Overall Score</th>
+                <th>Rules Passed</th>
+                <th>Rules Failed</th>
+                <th>Submission Date</th>
+              </tr>
+            </thead>
+            <tbody id="scoresTableBody">
+              <tr>
+                <td colspan="6" style="text-align: center; color: var(--muted);">No data available</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Actions -->
+        <div class="actions">
+          <button onclick="exportCSV()" class="primary">📥 Download CSV</button>
+          <button onclick="printScores()" class="secondary">🖨️ Print</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentAssignmentId = null;
+    let currentScores = [];
+    let charts = {};
+
+    // Load user info
+    async function loadUserInfo() {
+      try {
+        const response = await fetch('/api/auth/me');
+        const data = await response.json();
+        document.getElementById('userName').textContent = data.full_name || data.username;
+      } catch (error) {
+        console.error('Error loading user info:', error);
+      }
+    }
+
+    // Load assignments
+    async function loadAssignments() {
+      try {
+        const response = await fetch('/api/assignments');
+        const assignments = await response.json();
+        
+        const select = document.getElementById('assignmentSelect');
+        select.innerHTML = '<option value="">-- Choose an assignment --</option>';
+        
+        assignments.forEach(assignment => {
+          const option = document.createElement('option');
+          option.value = assignment.id;
+          option.textContent = assignment.name;
+          select.appendChild(option);
+        });
+      } catch (error) {
+        console.error('Error loading assignments:', error);
+        showError('Failed to load assignments');
+      }
+    }
+
+    // Load assignment data
+    async function loadAssignmentData() {
+      const assignmentId = document.getElementById('assignmentSelect').value;
+      
+      if (!assignmentId) {
+        document.getElementById('content').style.display = 'none';
+        return;
+      }
+
+      currentAssignmentId = assignmentId;
+      document.getElementById('loading').style.display = 'block';
+      document.getElementById('content').style.display = 'none';
+
+      try {
+        // Fetch scores
+        const scoresResponse = await fetch(`/api/assignments/${assignmentId}/scores`);
+        currentScores = await scoresResponse.json();
+
+        // Fetch stats
+        const statsResponse = await fetch(`/api/class-stats/${assignmentId}`);
+        const stats = await statsResponse.json();
+
+        // Update stats
+        document.getElementById('avgScore').textContent = stats.average.toFixed(1);
+        document.getElementById('maxScore').textContent = stats.highest.toFixed(1);
+        document.getElementById('minScore').textContent = stats.lowest.toFixed(1);
+        document.getElementById('submissionCount').textContent = stats.total_submissions;
+
+        // Update table
+        updateScoresTable();
+
+        // Create charts
+        createCharts();
+
+        document.getElementById('loading').style.display = 'none';
+        document.getElementById('content').style.display = 'block';
+      } catch (error) {
+        console.error('Error loading assignment data:', error);
+        showError('Failed to load assignment data');
+        document.getElementById('loading').style.display = 'none';
+      }
+    }
+
+    // Update scores table
+    function updateScoresTable() {
+      const tbody = document.getElementById('scoresTableBody');
+      tbody.innerHTML = '';
+
+      if (currentScores.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--muted);">No scores yet</td></tr>';
+        return;
+      }
+
+      currentScores.forEach(score => {
+        const row = tbody.insertRow();
+        const scoreClass = score.overall_score >= 80 ? 'score-high' : 'score-low';
+        row.innerHTML = `
+          <td>${score.student_name}</td>
+          <td>${score.student_email || 'N/A'}</td>
+          <td class="${scoreClass}">${score.overall_score.toFixed(1)}</td>
+          <td>${score.rules_passed}</td>
+          <td>${score.rules_failed}</td>
+          <td>${new Date(score.submission_timestamp).toLocaleDateString()}</td>
+        `;
+      });
+    }
+
+    // Create charts
+    function createCharts() {
+      // Score Distribution Chart
+      if (charts.scoreDistribution) charts.scoreDistribution.destroy();
+      const distCtx = document.getElementById('scoreDistributionChart').getContext('2d');
+      const scores = currentScores.map(s => s.overall_score);
+      
+      charts.scoreDistribution = new Chart(distCtx, {
+        type: 'bar',
+        data: {
+          labels: currentScores.map(s => s.student_name.split(' ')[0]),
+          datasets: [{
+            label: 'Score',
+            data: scores,
+            backgroundColor: scores.map(s => s >= 80 ? '#4ca77d' : (s >= 60 ? '#d96f32' : '#c94040')),
+            borderRadius: 6,
+            borderSkipped: false
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false }
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              max: 100
+            }
+          }
+        }
+      });
+
+      // Pass/Fail Chart
+      if (charts.passFailChart) charts.passFailChart.destroy();
+      const pfCtx = document.getElementById('passfailChart').getContext('2d');
+      const passCount = currentScores.filter(s => s.overall_score >= 70).length;
+      const failCount = currentScores.length - passCount;
+
+      charts.passFailChart = new Chart(pfCtx, {
+        type: 'doughnut',
+        data: {
+          labels: ['Passed (≥70%)', 'Failed (<70%)'],
+          datasets: [{
+            data: [passCount, failCount],
+            backgroundColor: ['#4ca77d', '#c94040'],
+            borderColor: ['#3a8060', '#9a3030'],
+            borderWidth: 2
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom' }
+          }
+        }
+      });
+    }
+
+    // Export CSV
+    function exportCSV() {
+      if (!currentAssignmentId) {
+        showError('Please select an assignment first');
+        return;
+      }
+
+      const link = document.createElement('a');
+      link.href = `/api/assignments/${currentAssignmentId}/csv-export`;
+      link.download = 'scores.csv';
+      link.click();
+      showSuccess('CSV exported successfully');
+    }
+
+    // Print scores
+    function printScores() {
+      window.print();
+    }
+
+    // Logout
+    async function logout() {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      window.location.href = '/login';
+    }
+
+    // Show/hide messages
+    function showError(message) {
+      const el = document.getElementById('errorMessage');
+      el.textContent = message;
+      el.style.display = 'block';
+      setTimeout(() => el.style.display = 'none', 5000);
+    }
+
+    function showSuccess(message) {
+      const el = document.getElementById('successMessage');
+      el.textContent = message;
+      el.style.display = 'block';
+      setTimeout(() => el.style.display = 'none', 5000);
+    }
+
+    // Initialize
+    loadUserInfo();
+    loadAssignments();
+  </script>
+</body>
+</html>
